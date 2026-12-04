@@ -4,6 +4,7 @@ import os
 import sys
 from urllib.parse import urlparse
 import requests
+import urllib3
 import re
 import time
 
@@ -36,6 +37,10 @@ RE_PATTERN_PAGE_TITLE     = r'<title id="pageTitle">(.*)<\/title>'
 reBuildStatus = re.compile(RE_PATTERN_BUILD_STATUS)
 reCheckFile   = re.compile(RE_PATTERN_CHECK_FOR_FILE)
 rePageTitle   = re.compile(RE_PATTERN_PAGE_TITLE)
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+session = requests.Session()
 
 def parseAddress(url):
     if "://" not in url:
@@ -75,7 +80,7 @@ def tryRequest(method, url, body = None, auth = None, bodyDataType = BODY_DATA_A
                 formData = body if bodyDataType == BODY_DATA_AS_FORM else None
                 jsonData = body if bodyDataType == BODY_DATA_AS_JSON else None
 
-            response = requests.request(method=method, url=url, json=jsonData, data=formData, auth=auth)
+            response = session.request(method=method, url=url, json=jsonData, data=formData, auth=auth)
             break
         except Exception as e:
             curTry += 1
@@ -187,7 +192,7 @@ def getResultDownloadLinks(baseUrl, filename, platform, uuid):
     
     return downloadLinks
 
-def downloadFiles(links: list[str], path, verbose) -> int:
+def downloadFiles(links: list[str], path: str, verbose: bool, basicAuth: tuple[str, str]|None) -> int:
     idx = 1
     count = len(links)
 
@@ -213,7 +218,7 @@ def downloadFiles(links: list[str], path, verbose) -> int:
             downloaded = False
             for attempt in range(1, MAX_DOWNLOAD_RETRIES + 1):
                 try:
-                    response = requests.get(link, stream=True)
+                    response = session.get(link, stream=True, auth=basicAuth)
                     response.raise_for_status()
 
                     with open(f"{path}/{filename}", 'wb') as f:
@@ -439,7 +444,7 @@ def main():
     except Exception as e:
         fatal(f"Problem creating directory for result files: {e}")
 
-    downloadedCount = downloadFiles(downloadLinks, savePath, verbose)
+    downloadedCount = downloadFiles(downloadLinks, savePath, verbose, basicAuth)
 
     filesToDownload = len(downloadLinks)
 
